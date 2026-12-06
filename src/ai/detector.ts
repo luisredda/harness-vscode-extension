@@ -28,6 +28,21 @@ export interface DetectionResult {
 
 const CLAUDE_PATH_TIMEOUT_MS = 500;
 
+/** Treat ENOENT/ENOTDIR from a single fs call as "absent" (avoids check-then-use races). */
+export function isNotFoundError(error: unknown): boolean {
+  const code = (error as NodeJS.ErrnoException | null)?.code;
+  return code === 'ENOENT' || code === 'ENOTDIR';
+}
+
+/** List directory entry names in a single call; null when it cannot be read. */
+function readDirNamesOrNull(dir: string): string[] | null {
+  try {
+    return fs.readdirSync(dir);
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Session cache. Absent until the first definite answer.
  * A null path means `which`/`where` confirmed Claude is not on PATH.
@@ -134,7 +149,6 @@ export function getGlobalMCPConfigPath(): string {
  * Read Harness MCP config from a specific file
  */
 function readHarnessFromFile(filePath: string): boolean {
-  if (!fs.existsSync(filePath)) return false;
   try {
     const config = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
     const harness = config?.mcpServers?.harness;
@@ -182,10 +196,6 @@ async function checkMCPReady(): Promise<boolean> {
  * Check if Harness MCP entry exists in Cursor mcp.json
  */
 function hasCursorMcpEntry(cursorMcpPath: string): boolean {
-  if (!fs.existsSync(cursorMcpPath)) {
-    return false;
-  }
-
   try {
     const content = fs.readFileSync(cursorMcpPath, 'utf-8');
     const config = JSON.parse(content);
@@ -206,7 +216,7 @@ function hasCursorMcpEntry(cursorMcpPath: string): boolean {
  * Recursively search for Harness plugin in Cursor plugins directory
  */
 function findHarnessPlugin(dir: string, maxDepth = 3, currentDepth = 0): string | null {
-  if (currentDepth >= maxDepth || !fs.existsSync(dir)) {
+  if (currentDepth >= maxDepth) {
     return null;
   }
 
@@ -220,17 +230,17 @@ function findHarnessPlugin(dir: string, maxDepth = 3, currentDepth = 0): string 
       if (entry.name.toLowerCase().includes('harness')) {
         const fullPath = path.join(dir, entry.name);
         // Verify it's a plugin by checking for .cursor-plugin marker
-        const pluginMarker = path.join(fullPath, '.cursor-plugin');
-        if (fs.existsSync(pluginMarker)) {
+        // (a single directory listing replaces a separate exists-check on the marker)
+        const subEntries = fs.readdirSync(fullPath, { withFileTypes: true });
+        if (subEntries.some(e => e.name === '.cursor-plugin')) {
           return fullPath;
         }
         // Also check subdirectories (versioned plugin directories)
-        const subEntries = fs.readdirSync(fullPath, { withFileTypes: true });
         for (const subEntry of subEntries) {
           if (subEntry.isDirectory()) {
-            const subPluginMarker = path.join(fullPath, subEntry.name, '.cursor-plugin');
-            if (fs.existsSync(subPluginMarker)) {
-              return path.join(fullPath, subEntry.name);
+            const versionDir = path.join(fullPath, subEntry.name);
+            if (readDirNamesOrNull(versionDir)?.includes('.cursor-plugin')) {
+              return versionDir;
             }
           }
         }
@@ -262,10 +272,6 @@ function findHarnessPlugin(dir: string, maxDepth = 3, currentDepth = 0): string 
 function isCursorPluginOAuthReady(cursorDir: string): boolean {
   const projectsDir = path.join(cursorDir, 'projects');
 
-  if (!fs.existsSync(projectsDir)) {
-    return false;
-  }
-
   try {
     // Look for ANY project directory that has the full Harness MCP toolset exposed
     // This indicates successful OAuth authentication
@@ -286,9 +292,10 @@ function isCursorPluginOAuthReady(cursorDir: string): boolean {
             const promptsDir = path.join(fullPath, 'prompts');
             const toolsDir = path.join(fullPath, 'tools');
 
-            if (fs.existsSync(promptsDir) && fs.existsSync(toolsDir)) {
+            const hasPrompts = readDirNamesOrNull(promptsDir) !== null;
+            const toolFiles = hasPrompts ? readDirNamesOrNull(toolsDir) : null;
+            if (toolFiles !== null) {
               // Check for actual Harness tools (not just mcp_auth)
-              const toolFiles = fs.readdirSync(toolsDir);
               const hasHarnessTools = toolFiles.some(f => f.startsWith('harness_') && f.endsWith('.json'));
 
               if (hasHarnessTools) {
@@ -363,7 +370,7 @@ async function detectCursor(): Promise<DetectedTool | null> {
 
     // Step 1 - Is Cursor installed?
     const cursorBaseDir = getCursorBaseDir();
-    const cursorInstalled = fs.existsSync(cursorBaseDir);
+    const cursorInstalled = readDirNamesOrNull(cursorBaseDir) !== null;
 
     if (!cursorInstalled) {
       return null;
@@ -438,7 +445,6 @@ function getCopilotMcpPaths(): { local: string | null; global: string } {
  * GitHub Copilot uses "servers" key instead of "mcpServers"
  */
 function readHarnessFromCopilotFile(filePath: string): boolean {
-  if (!fs.existsSync(filePath)) return false;
   try {
     const config = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
     const harness = config?.servers?.harness;
@@ -528,10 +534,6 @@ export function getKiroMcpPaths(): { local: string | null; global: string } {
  * Kiro uses the standard mcpServers format
  */
 function hasKiroMcpEntry(kiroMcpPath: string): boolean {
-  if (!fs.existsSync(kiroMcpPath)) {
-    return false;
-  }
-
   try {
     const content = fs.readFileSync(kiroMcpPath, 'utf-8');
     const config = JSON.parse(content);

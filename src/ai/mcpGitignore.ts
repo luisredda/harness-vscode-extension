@@ -20,8 +20,12 @@ export async function ensureMcpSecretsGitignored(): Promise<string[]> {
 
   const gitignorePath = path.join(folder.uri.fsPath, '.gitignore');
   let content = '';
-  if (fs.existsSync(gitignorePath)) {
+  try {
     content = fs.readFileSync(gitignorePath, 'utf-8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      throw error;
+    }
   }
 
   const existingLines = new Set(
@@ -38,7 +42,8 @@ export async function ensureMcpSecretsGitignored(): Promise<string[]> {
 
   const needsLeadingNewline = content.length > 0 && !content.endsWith('\n');
   const block = `${needsLeadingNewline ? '\n' : ''}\n${GITIGNORE_MARKER}\n${toAdd.join('\n')}\n`;
-  fs.writeFileSync(gitignorePath, content + block, 'utf-8');
+  // Append (creates the file when absent) instead of rewriting the content read above.
+  fs.appendFileSync(gitignorePath, block, 'utf-8');
 
   logger.info('MCP', `Added to .gitignore: ${toAdd.join(', ')}`);
   return [...toAdd];

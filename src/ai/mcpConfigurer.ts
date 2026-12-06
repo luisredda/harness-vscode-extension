@@ -5,7 +5,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import * as vscode from 'vscode';
-import { getProjectMCPConfigPath, getGlobalMCPConfigPath, detectMCPScope, getKiroMcpPaths } from './detector';
+import { getProjectMCPConfigPath, getGlobalMCPConfigPath, detectMCPScope, getKiroMcpPaths, isNotFoundError } from './detector';
 import { ensureMcpSecretsGitignored } from './mcpGitignore';
 import { logger } from '../utils/logger';
 import { MCPScope } from './types';
@@ -95,12 +95,14 @@ function buildCopilotServerConfig(options: ConfigureOptions): MCPServerConfig {
 function writeGlobalScope(globalPath: string, harnessConfig: MCPServerConfig): void {
   let config: ClaudeDesktopConfig = {};
 
-  // Read existing config if it exists
-  if (fs.existsSync(globalPath)) {
-    try {
-      const content = fs.readFileSync(globalPath, 'utf-8');
-      config = JSON.parse(content);
-    } catch (error) {
+  // Read existing config if it exists (single read; ENOENT means no existing config)
+  try {
+    const content = fs.readFileSync(globalPath, 'utf-8');
+    config = JSON.parse(content);
+  } catch (error) {
+    if (isNotFoundError(error)) {
+      config = {};
+    } else {
       // Invalid JSON - back it up
       const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
       const backupPathWithTime = `${globalPath}.${timestamp}.bak`;
@@ -143,15 +145,15 @@ function writeGlobalScope(globalPath: string, harnessConfig: MCPServerConfig): v
  */
 function writeProjectScope(filePath: string, harness: MCPServerConfig): void {
   let config: { mcpServers?: Record<string, MCPServerConfig> } = {};
-  if (fs.existsSync(filePath)) {
-    try {
-      config = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
-    } catch {
+  try {
+    config = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+  } catch (error) {
+    if (!isNotFoundError(error)) {
       const ts = new Date().toISOString().replace(/[:.]/g, '-');
       fs.copyFileSync(filePath, `${filePath}.${ts}.bak`);
       logger.warn('MCP', `Backed up invalid .mcp.json`);
-      config = {};
     }
+    config = {};
   }
 
   if (!config.mcpServers) config.mcpServers = {};
@@ -207,7 +209,7 @@ export function isMCPConfigured(scope?: MCPScope): boolean {
 export async function removeMCPConfig(scope: MCPScope): Promise<void> {
   const configPath = scope === 'project' ? getProjectMCPConfigPath() : getGlobalMCPConfigPath();
 
-  if (!configPath || !fs.existsSync(configPath)) {
+  if (!configPath) {
     return;
   }
 
@@ -225,6 +227,9 @@ export async function removeMCPConfig(scope: MCPScope): Promise<void> {
       logger.info('MCP', `Removed Harness MCP server from ${scope} config`);
     }
   } catch (error) {
+    if (isNotFoundError(error)) {
+      return;
+    }
     logger.error('MCP', 'Failed to remove config:', error);
     throw error;
   }
@@ -265,22 +270,19 @@ function getCopilotMcpPaths(): { local: string | null; global: string } {
  * GitHub Copilot uses "servers" key instead of "mcpServers"
  */
 function writeCopilotMcpConfig(filePath: string, harness: MCPServerConfig): void {
-  // Ensure directory exists
-  const dir = path.dirname(filePath);
-  if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true });
-  }
+  // Ensure directory exists (recursive mkdir is a no-op when it already exists)
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
 
   let config: { servers?: Record<string, MCPServerConfig> } = {};
-  if (fs.existsSync(filePath)) {
-    try {
-      config = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
-    } catch {
+  try {
+    config = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+  } catch (error) {
+    if (!isNotFoundError(error)) {
       const ts = new Date().toISOString().replace(/[:.]/g, '-');
       fs.copyFileSync(filePath, `${filePath}.${ts}.bak`);
       logger.warn('MCP', `Backed up invalid mcp.json at ${filePath}`);
-      config = {};
     }
+    config = {};
   }
 
   if (!config.servers) config.servers = {};
@@ -325,7 +327,7 @@ export async function removeCopilotMCPConfig(scope: MCPScope): Promise<void> {
   const paths = getCopilotMcpPaths();
   const configPath = scope === 'project' ? paths.local : paths.global;
 
-  if (!configPath || !fs.existsSync(configPath)) {
+  if (!configPath) {
     return;
   }
 
@@ -343,6 +345,9 @@ export async function removeCopilotMCPConfig(scope: MCPScope): Promise<void> {
       logger.info('MCP', `Removed Harness MCP server from GitHub Copilot ${scope} config`);
     }
   } catch (error) {
+    if (isNotFoundError(error)) {
+      return;
+    }
     logger.error('MCP', 'Failed to remove Copilot MCP config:', error);
     throw error;
   }
@@ -384,22 +389,19 @@ function buildKiroServerConfig(options: ConfigureOptions): MCPServerConfig {
 const PAT_ENV_KEYS = ['HARNESS_API_KEY', 'HARNESS_BASE_URL', 'HARNESS_ACCOUNT_ID'] as const;
 
 function writeKiroMcpConfig(filePath: string, harness: MCPServerConfig, dropPatCredentials: boolean): void {
-  // Ensure directory exists
-  const dir = path.dirname(filePath);
-  if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true });
-  }
+  // Ensure directory exists (recursive mkdir is a no-op when it already exists)
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
 
   let config: { mcpServers?: Record<string, MCPServerConfig> } = {};
-  if (fs.existsSync(filePath)) {
-    try {
-      config = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
-    } catch {
+  try {
+    config = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+  } catch (error) {
+    if (!isNotFoundError(error)) {
       const ts = new Date().toISOString().replace(/[:.]/g, '-');
       fs.copyFileSync(filePath, `${filePath}.${ts}.bak`);
       logger.warn('MCP', `Backed up invalid mcp.json at ${filePath}`);
-      config = {};
     }
+    config = {};
   }
 
   if (!config.mcpServers) config.mcpServers = {};
@@ -449,7 +451,7 @@ export async function removeKiroMCPConfig(scope: MCPScope): Promise<void> {
   const paths = getKiroMcpPaths();
   const configPath = scope === 'project' ? paths.local : paths.global;
 
-  if (!configPath || !fs.existsSync(configPath)) {
+  if (!configPath) {
     return;
   }
 
@@ -466,6 +468,9 @@ export async function removeKiroMCPConfig(scope: MCPScope): Promise<void> {
       logger.info('MCP', `Removed Harness MCP server from Kiro ${scope} config`);
     }
   } catch (error) {
+    if (isNotFoundError(error)) {
+      return;
+    }
     logger.error('MCP', 'Failed to remove Kiro MCP config:', error);
     throw error;
   }
