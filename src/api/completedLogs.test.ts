@@ -6,11 +6,12 @@ import {
   gatewayBlobUrl,
   parseLogLines,
 } from './completedLogs';
+import { TEST_API_KEY } from './testFixtures';
 
 const config = {
   baseUrl: 'https://app.harness.io/',
   accountIdentifier: 'acct',
-  apiKey: 'pat',
+  apiKey: TEST_API_KEY,
 };
 
 function jsonResponse(body: string, status = 200): Response {
@@ -57,7 +58,7 @@ describe('gateway blob fetch', () => {
     });
     assert.deepEqual(lines, ['built']);
     assert.equal(calls.length, 1);
-    assert.equal(calls[0].apiKey, 'pat');
+    assert.equal(calls[0].apiKey, TEST_API_KEY);
     assert.equal(calls[0].url, gatewayBlobUrl(config, 'step/key'));
     assert.match(calls[0].url, /\/gateway\/log-service\/blob\?/);
     assert.match(calls[0].url, /accountID=acct/);

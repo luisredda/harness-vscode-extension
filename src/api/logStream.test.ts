@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { consumeStreamBuffer, logStreamUrl, openLogStream } from './logStream';
+import { TEST_API_KEY } from './testFixtures';
 
 describe('log stream buffering', () => {
   it('parses SSE data frames and plain NDJSON lines the same way', () => {
@@ -27,7 +28,7 @@ describe('log stream buffering', () => {
 
   it('builds the gateway stream url with the key and account id in the query', () => {
     const url = logStreamUrl(
-      { baseUrl: 'https://app.harness.io/', accountIdentifier: 'acct', apiKey: 'pat' },
+      { baseUrl: 'https://app.harness.io/', accountIdentifier: 'acct', apiKey: TEST_API_KEY },
       'log key',
     );
     assert.equal(url, 'https://app.harness.io/gateway/log-service/stream?accountID=acct&key=log+key');
@@ -56,7 +57,7 @@ describe('log stream tailing', () => {
 
     await new Promise<void>(resolve => {
       openLogStream(
-        { baseUrl: 'https://app.harness.io', accountIdentifier: 'acct', apiKey: 'pat' },
+        { baseUrl: 'https://app.harness.io', accountIdentifier: 'acct', apiKey: TEST_API_KEY },
         'key',
         {
           onLines: batch => received.push(batch),
@@ -79,7 +80,7 @@ describe('log stream tailing', () => {
 
     await new Promise<void>(resolve => {
       openLogStream(
-        { baseUrl: 'https://app.harness.io', accountIdentifier: 'acct-123', apiKey: 'pat' },
+        { baseUrl: 'https://app.harness.io', accountIdentifier: 'acct-123', apiKey: TEST_API_KEY },
         'key',
         { onLines: () => {}, onDone: resolve },
         { fetchImpl },
@@ -94,7 +95,7 @@ describe('log stream tailing', () => {
     let doneCount = 0;
     const fetchImpl = (async () => streamResponse(['data: {"out":"only"}\n'])) as unknown as typeof fetch;
     const handle = openLogStream(
-      { baseUrl: 'https://app.harness.io', accountIdentifier: 'acct', apiKey: 'pat' },
+      { baseUrl: 'https://app.harness.io', accountIdentifier: 'acct', apiKey: TEST_API_KEY },
       'key',
       { onLines: () => {}, onDone: () => { doneCount++; } },
       { fetchImpl },
@@ -110,7 +111,7 @@ describe('log stream tailing', () => {
     const fetchImpl = (async () => new Response('nope', { status: 404 })) as unknown as typeof fetch;
     await new Promise<void>(resolve => {
       openLogStream(
-        { baseUrl: 'https://app.harness.io', accountIdentifier: 'acct', apiKey: 'pat' },
+        { baseUrl: 'https://app.harness.io', accountIdentifier: 'acct', apiKey: TEST_API_KEY },
         'key',
         { onLines: () => { lineBatches++; }, onDone: () => { done = true; resolve(); } },
         { fetchImpl },

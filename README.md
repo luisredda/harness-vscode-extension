@@ -73,7 +73,7 @@ code --install-extension harness-inc.harness-vscode
 
 Perfect for CI/CD environments or shared setups:
 ```bash
-export HARNESS_API_KEY="your-pat"
+read -rs -p "Harness PAT: " HARNESS_API_KEY && export HARNESS_API_KEY  # or load it from your secrets manager
 export HARNESS_BASE_URL="https://app.harness.io"
 export HARNESS_ACCOUNT_ID="your-account-id"
 code .

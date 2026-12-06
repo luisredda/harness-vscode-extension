@@ -10,6 +10,7 @@ import {
 } from './approvalInstances';
 import { formatUserGroupLabel, resolveUserGroup, userGroupMemberUrl } from './userGroups';
 import { approvalBack, createApprovalRunner, submitApproval } from './approvalService';
+import { TEST_API_KEY } from './testFixtures';
 import type { HarnessConfig } from '../config/configManager';
 
 describe('user group scope', () => {
@@ -97,7 +98,7 @@ const config: HarnessConfig = {
   projectIdentifier: 'example-project',
   pollingIntervalSeconds: 30,
   diffAwareSTO: false,
-  apiKey: 'test-only',
+  apiKey: TEST_API_KEY,
 };
 
 // Synthetic version of the raw v1 endpoint shape (the MCP tool wraps the array).
