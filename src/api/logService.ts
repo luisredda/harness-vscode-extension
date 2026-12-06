@@ -5,6 +5,7 @@ import { LayoutNode, ExecutionNode, ExecutionGraph } from './types';
 import { listLayoutStages } from '../pipeline/executionModel';
 import { CompletedLogUnit, fetchCompletedLogs, parseLogLines } from './completedLogs';
 import { logger } from '../utils/logger';
+import { safeHeaderValue } from '../utils/headerValue';
 
 const TERMINAL_STATUSES = new Set(['SUCCESS', 'FAILED', 'ABORTED', 'SKIPPED', 'EXPIRED']);
 
@@ -36,7 +37,13 @@ async function getLogToken(config: HarnessConfig): Promise<string | null> {
         return null;
       }
       const text = await res.text();
-      cachedToken = text.replace(/^"|"$/g, '').trim();
+      const candidate = text.replace(/^"|"$/g, '').trim();
+      try {
+        cachedToken = safeHeaderValue(candidate, 'X-Harness-Token');
+      } catch {
+        logger.debug('LogService', 'getLogToken: token rejected (invalid header characters)');
+        return null;
+      }
       tokenExpiresAt = Date.now() + 20 * 60 * 1000;
       logger.debug('LogService', 'getLogToken: token acquired, cached for 20min');
       return cachedToken;
@@ -476,7 +483,7 @@ async function fetchLegacyStepLogs(
 
       try {
         const res = await fetch(streamUrl, {
-          headers: { 'X-Harness-Token': token },
+          headers: { 'X-Harness-Token': safeHeaderValue(token, 'X-Harness-Token') },
           signal: controller.signal,
         });
         clearTimeout(timeoutId);

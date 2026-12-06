@@ -7,6 +7,7 @@ const tests = [
   ['src/api/approvals.test.ts', 'dist/approvals.test.js'],
   ['src/api/logStream.test.ts', 'dist/logStream.test.js'],
   ['src/logs/logFormat.test.ts', 'dist/logFormat.test.js'],
+  ['src/utils/headerValue.test.ts', 'dist/headerValue.test.js'],
 ];
 
 for (const [entry, outfile] of tests) {

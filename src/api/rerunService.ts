@@ -1,5 +1,6 @@
 import { HarnessConfig } from '../config/configManager';
 import { logger } from '../utils/logger';
+import { safeHeaderValue } from '../utils/headerValue';
 
 export async function rerunPipeline(
   config: HarnessConfig,
@@ -95,7 +96,7 @@ export async function rerunPipeline(
       method: 'POST',
       headers: {
         'Content-Type': 'application/yaml',
-        'x-api-key': config.apiKey,
+        'x-api-key': safeHeaderValue(config.apiKey, 'x-api-key'),
       },
       body: inputSetYaml, // Pass the inputSet YAML from the original execution
       signal: controller.signal,
